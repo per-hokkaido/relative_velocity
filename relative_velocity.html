@@ -1,0 +1,758 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>相対速度シミュレーター</title>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Noto+Sans+JP:wght@400;500;700&family=JetBrains+Mono:wght@400;500&display=swap');
+
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body {
+            overflow: hidden;
+            font-family: 'Noto Sans JP', sans-serif;
+            background: #0a0a0f;
+            color: #e0e0e0;
+        }
+
+        /* ===== CANVAS ===== */
+        #canvas3d { display: block; width: 100vw; height: 100vh; }
+
+        /* ===== TOP BAR ===== */
+        #topbar {
+            position: absolute; top: 0; left: 0; right: 0;
+            display: flex; align-items: center; justify-content: space-between;
+            padding: 10px 20px;
+            background: linear-gradient(180deg, rgba(10,10,15,0.95) 0%, rgba(10,10,15,0.0) 100%);
+            pointer-events: none; z-index: 100;
+        }
+        #topbar > * { pointer-events: auto; }
+        #topbar h1 {
+            font-size: 16px; font-weight: 700; letter-spacing: 0.5px;
+            color: #fff;
+        }
+        #topbar h1 span { color: #888; font-weight: 400; font-size: 13px; margin-left: 8px; }
+
+        /* ===== MODE TABS ===== */
+        .mode-tabs {
+            display: flex; gap: 4px;
+            background: rgba(255,255,255,0.06);
+            border-radius: 8px; padding: 3px;
+        }
+        .mode-tab {
+            padding: 6px 16px; border-radius: 6px;
+            font-size: 13px; font-weight: 500; cursor: pointer;
+            transition: all 0.2s; color: #999; border: none; background: none;
+        }
+        .mode-tab:hover { color: #ccc; }
+        .mode-tab.active { background: rgba(255,255,255,0.12); color: #fff; }
+
+        /* ===== LEFT PANEL ===== */
+        #panel {
+            position: absolute; top: 56px; left: 16px; bottom: 16px;
+            width: 280px; z-index: 100;
+            display: flex; flex-direction: column; gap: 10px;
+            overflow-y: auto;
+            scrollbar-width: thin;
+            scrollbar-color: #333 transparent;
+        }
+        .card {
+            background: rgba(20,20,28,0.92);
+            backdrop-filter: blur(12px);
+            border: 1px solid rgba(255,255,255,0.07);
+            border-radius: 12px; padding: 14px;
+        }
+        .card-title {
+            font-size: 11px; font-weight: 700; text-transform: uppercase;
+            letter-spacing: 1.5px; color: #888; margin-bottom: 10px;
+        }
+
+        /* View buttons */
+        .view-btns { display: flex; flex-direction: column; gap: 4px; }
+        .view-btn {
+            display: flex; align-items: center; gap: 10px;
+            padding: 10px 12px; border-radius: 8px;
+            cursor: pointer; transition: all 0.2s;
+            border: 1px solid transparent; background: rgba(255,255,255,0.03);
+            font-size: 13px; color: #bbb;
+        }
+        .view-btn:hover { background: rgba(255,255,255,0.07); color: #fff; }
+        .view-btn.active {
+            background: rgba(100,140,255,0.12);
+            border-color: rgba(100,140,255,0.3);
+            color: #fff;
+        }
+        .view-icon {
+            width: 28px; height: 28px; border-radius: 6px;
+            display: flex; align-items: center; justify-content: center;
+            font-size: 16px;
+        }
+        .view-btn .view-desc { font-size: 10px; color: #666; margin-top: 1px; }
+
+        /* Sliders */
+        .slider-group { margin-bottom: 8px; }
+        .slider-label {
+            display: flex; justify-content: space-between; align-items: center;
+            font-size: 12px; margin-bottom: 4px;
+        }
+        .slider-val {
+            font-family: 'JetBrains Mono', monospace;
+            font-size: 13px; font-weight: 500;
+            min-width: 50px; text-align: right;
+        }
+        input[type="range"] {
+            -webkit-appearance: none; width: 100%; height: 6px;
+            border-radius: 3px; outline: none; cursor: pointer;
+            background: rgba(255,255,255,0.1);
+        }
+        input[type="range"]::-webkit-slider-thumb {
+            -webkit-appearance: none; width: 16px; height: 16px;
+            border-radius: 50%; cursor: pointer;
+        }
+        .slider-a input[type="range"]::-webkit-slider-thumb { background: #ff6b6b; }
+        .slider-b input[type="range"]::-webkit-slider-thumb { background: #6b9bff; }
+        .slider-a input[type="range"]::-moz-range-thumb { background: #ff6b6b; border: none; width: 16px; height: 16px; border-radius: 50%; }
+        .slider-b input[type="range"]::-moz-range-thumb { background: #6b9bff; border: none; width: 16px; height: 16px; border-radius: 50%; }
+
+        .person-label {
+            display: flex; align-items: center; gap: 8px;
+            font-size: 13px; font-weight: 700; margin-bottom: 8px;
+        }
+        .dot-a { width: 10px; height: 10px; border-radius: 50%; background: #ff6b6b; }
+        .dot-b { width: 10px; height: 10px; border-radius: 50%; background: #6b9bff; }
+
+        /* Presets */
+        .preset-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; }
+        .preset-btn {
+            padding: 8px 6px; border-radius: 6px; font-size: 11px;
+            cursor: pointer; transition: all 0.2s;
+            border: 1px solid rgba(255,255,255,0.08);
+            background: rgba(255,255,255,0.03);
+            color: #aaa; text-align: center;
+        }
+        .preset-btn:hover { background: rgba(255,255,255,0.08); color: #fff; border-color: rgba(255,255,255,0.15); }
+
+        /* Action buttons */
+        .action-btns { display: flex; gap: 6px; }
+        .action-btn {
+            flex: 1; padding: 8px; border-radius: 6px; font-size: 12px;
+            cursor: pointer; border: 1px solid rgba(255,255,255,0.1);
+            background: rgba(255,255,255,0.04); color: #bbb;
+            transition: all 0.2s; font-family: 'Noto Sans JP', sans-serif;
+        }
+        .action-btn:hover { background: rgba(255,255,255,0.1); color: #fff; }
+        .action-btn.pause-active { background: rgba(255,180,0,0.15); border-color: rgba(255,180,0,0.3); color: #ffb400; }
+
+        /* ===== RIGHT INFO ===== */
+        #info-panel {
+            position: absolute; top: 56px; right: 16px;
+            width: 240px; z-index: 100;
+        }
+        .info-row {
+            display: flex; justify-content: space-between; align-items: center;
+            padding: 6px 0; border-bottom: 1px solid rgba(255,255,255,0.05);
+            font-size: 12px;
+        }
+        .info-row:last-child { border-bottom: none; }
+        .info-label { color: #888; }
+        .info-value {
+            font-family: 'JetBrains Mono', monospace;
+            font-size: 13px; font-weight: 500;
+        }
+        .highlight-box {
+            margin-top: 10px; padding: 12px;
+            background: rgba(255,200,50,0.08);
+            border: 1px solid rgba(255,200,50,0.2);
+            border-radius: 8px;
+        }
+        .highlight-box .info-label { color: #cca030; font-weight: 700; font-size: 11px; text-transform: uppercase; letter-spacing: 1px; }
+        .highlight-box .info-value { color: #ffd866; font-size: 16px; }
+
+        /* ===== BOTTOM HINT ===== */
+        #hint {
+            position: absolute; bottom: 16px; left: 50%; transform: translateX(-50%);
+            background: rgba(20,20,28,0.9);
+            border: 1px solid rgba(255,255,255,0.08);
+            border-radius: 10px; padding: 10px 20px;
+            font-size: 12px; color: #999; z-index: 100;
+            text-align: center; max-width: 500px;
+            transition: all 0.3s;
+        }
+        #hint strong { color: #ffd866; }
+
+        /* ===== TOGGLE FOR 1D CONSTRAINT ===== */
+        .y-controls { transition: opacity 0.3s, max-height 0.3s; overflow: hidden; }
+        .y-controls.hidden { opacity: 0.3; max-height: 0; pointer-events: none; margin: 0; padding: 0; }
+
+        /* ===== RESPONSIVE ===== */
+        @media (max-width: 700px) {
+            #panel { width: 220px; left: 8px; }
+            #info-panel { width: 180px; right: 8px; }
+            .card { padding: 10px; }
+        }
+    </style>
+</head>
+<body>
+
+<!-- TOP BAR -->
+<div id="topbar">
+    <h1>相対速度シミュレーター<span>Relative Velocity</span></h1>
+    <div class="mode-tabs">
+        <button class="mode-tab active" data-mode="1d">直線（1D）</button>
+        <button class="mode-tab" data-mode="2d">平面（2D）</button>
+    </div>
+</div>
+
+<!-- LEFT PANEL -->
+<div id="panel">
+    <!-- View Switch -->
+    <div class="card">
+        <div class="card-title">👁 視点（基準系）</div>
+        <div class="view-btns">
+            <div class="view-btn active" data-view="ground">
+                <div class="view-icon">🌍</div>
+                <div>
+                    <div>地上から見る</div>
+                    <div class="view-desc">地面を基準にした運動</div>
+                </div>
+            </div>
+            <div class="view-btn" data-view="a">
+                <div class="view-icon" style="background:rgba(255,107,107,0.2);">🔴</div>
+                <div>
+                    <div>Aさんから見る</div>
+                    <div class="view-desc">Aを基準にした相対運動</div>
+                </div>
+            </div>
+            <div class="view-btn" data-view="b">
+                <div class="view-icon" style="background:rgba(107,155,255,0.2);">🔵</div>
+                <div>
+                    <div>Bさんから見る</div>
+                    <div class="view-desc">Bを基準にした相対運動</div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Person A -->
+    <div class="card">
+        <div class="person-label"><div class="dot-a"></div>Aさんの速度</div>
+        <div class="slider-group slider-a">
+            <div class="slider-label">
+                <span id="label-vax">速度 v<sub>A</sub></span>
+                <span class="slider-val" id="vax-val" style="color:#ff6b6b;">3.0 m/s</span>
+            </div>
+            <input type="range" id="vax" min="-5" max="5" step="0.1" value="3.0">
+        </div>
+        <div class="slider-group slider-a y-controls" id="vay-group">
+            <div class="slider-label">
+                <span>速度 Y 成分</span>
+                <span class="slider-val" id="vay-val" style="color:#ff6b6b;">0.0 m/s</span>
+            </div>
+            <input type="range" id="vay" min="-5" max="5" step="0.1" value="0.0">
+        </div>
+    </div>
+
+    <!-- Person B -->
+    <div class="card">
+        <div class="person-label"><div class="dot-b"></div>Bさんの速度</div>
+        <div class="slider-group slider-b">
+            <div class="slider-label">
+                <span id="label-vbx">速度 v<sub>B</sub></span>
+                <span class="slider-val" id="vbx-val" style="color:#6b9bff;">1.0 m/s</span>
+            </div>
+            <input type="range" id="vbx" min="-5" max="5" step="0.1" value="1.0">
+        </div>
+        <div class="slider-group slider-b y-controls" id="vby-group">
+            <div class="slider-label">
+                <span>速度 Y 成分</span>
+                <span class="slider-val" id="vby-val" style="color:#6b9bff;">0.0 m/s</span>
+            </div>
+            <input type="range" id="vby" min="-5" max="5" step="0.1" value="0.0">
+        </div>
+    </div>
+
+    <!-- Presets -->
+    <div class="card">
+        <div class="card-title">📋 プリセット</div>
+        <div class="preset-grid">
+            <div class="preset-btn" data-preset="same">→ → 同じ方向</div>
+            <div class="preset-btn" data-preset="opposite">← → 反対方向</div>
+            <div class="preset-btn" data-preset="chase">🏃 追いかけ</div>
+            <div class="preset-btn" data-preset="cross">✚ 直交（2D）</div>
+            <div class="preset-btn" data-preset="angle">↗ 斜め（2D）</div>
+            <div class="preset-btn" data-preset="still">⏸ 片方静止</div>
+        </div>
+    </div>
+
+    <!-- Controls -->
+    <div class="card">
+        <div class="action-btns">
+            <button class="action-btn" id="btn-pause">⏸ 一時停止</button>
+            <button class="action-btn" id="btn-reset">↺ リセット</button>
+        </div>
+    </div>
+</div>
+
+<!-- RIGHT INFO -->
+<div id="info-panel">
+    <div class="card">
+        <div class="card-title">📊 速度情報</div>
+        <div class="info-row">
+            <span class="info-label">Aの速さ（地上）</span>
+            <span class="info-value" id="info-va" style="color:#ff6b6b;">—</span>
+        </div>
+        <div class="info-row">
+            <span class="info-label">Bの速さ（地上）</span>
+            <span class="info-value" id="info-vb" style="color:#6b9bff;">—</span>
+        </div>
+        <div class="highlight-box">
+            <div class="info-row" style="border:none; padding:0;">
+                <span class="info-label" id="rel-label">Bに対するAの相対速度</span>
+                <span class="info-value highlight-val" id="info-rel">—</span>
+            </div>
+            <div style="font-size:11px; color:#997a30; margin-top:6px; font-family:'JetBrains Mono',monospace;" id="rel-formula"></div>
+        </div>
+    </div>
+</div>
+
+<!-- BOTTOM HINT -->
+<div id="hint">
+    💡 <strong>視点を切り替えて</strong>みましょう。地面が動くのはなぜでしょう？
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+(function() {
+    // ===== STATE =====
+    let motionMode = '1d'; // '1d' or '2d'
+    let viewMode = 'ground'; // 'ground', 'a', 'b'
+    let paused = false;
+
+    const state = {
+        vA: { x: 3, y: 0 },
+        vB: { x: 1, y: 0 },
+        posA: { x: -6, z: 0 },
+        posB: { x: 6, z: 0 },
+    };
+    const initPos = { posA: { x: -6, z: 0 }, posB: { x: 6, z: 0 } };
+
+    // ===== THREE.JS SETUP =====
+    const scene = new THREE.Scene();
+    const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: false });
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    renderer.setSize(window.innerWidth, window.innerHeight);
+    renderer.setClearColor(0x0a0a0f);
+    document.body.prepend(renderer.domElement);
+    renderer.domElement.id = 'canvas3d';
+
+    const camera = new THREE.PerspectiveCamera(50, window.innerWidth / window.innerHeight, 0.1, 500);
+    const clock = new THREE.Clock();
+
+    // Lighting
+    const dirLight = new THREE.DirectionalLight(0xffffff, 0.8);
+    dirLight.position.set(10, 25, 15);
+    scene.add(dirLight);
+    scene.add(new THREE.AmbientLight(0x556677, 0.6));
+    const hemiLight = new THREE.HemisphereLight(0x8899bb, 0x443322, 0.3);
+    scene.add(hemiLight);
+
+    // ===== WORLD GROUP (moves in relative frames) =====
+    const worldGroup = new THREE.Group();
+    scene.add(worldGroup);
+
+    // Ground plane
+    const groundGeo = new THREE.PlaneGeometry(200, 200);
+    const groundMat = new THREE.MeshLambertMaterial({ color: 0x1a1a24 });
+    const ground = new THREE.Mesh(groundGeo, groundMat);
+    ground.rotation.x = -Math.PI / 2;
+    ground.position.y = -0.01;
+    worldGroup.add(ground);
+
+    // Grid dots (key visual: these move in relative frames!)
+    const dotGroup = new THREE.Group();
+    const dotGeo = new THREE.CircleGeometry(0.12, 12);
+    const dotMat = new THREE.MeshBasicMaterial({ color: 0x3a3a4a });
+    for (let x = -50; x <= 50; x += 2) {
+        for (let z = -50; z <= 50; z += 2) {
+            const dot = new THREE.Mesh(dotGeo, dotMat);
+            dot.rotation.x = -Math.PI / 2;
+            dot.position.set(x, 0.01, z);
+            dotGroup.add(dot);
+        }
+    }
+    worldGroup.add(dotGroup);
+
+    // Grid lines (subtle)
+    const gridMat = new THREE.LineBasicMaterial({ color: 0x252530, transparent: true, opacity: 0.5 });
+    for (let i = -50; i <= 50; i += 10) {
+        const pts1 = [new THREE.Vector3(i, 0.005, -50), new THREE.Vector3(i, 0.005, 50)];
+        const pts2 = [new THREE.Vector3(-50, 0.005, i), new THREE.Vector3(50, 0.005, i)];
+        worldGroup.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints(pts1), gridMat));
+        worldGroup.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints(pts2), gridMat));
+    }
+
+    // Origin marker (cross at world origin)
+    const originMat = new THREE.LineBasicMaterial({ color: 0x666688 });
+    const ox = [new THREE.Vector3(-1, 0.02, 0), new THREE.Vector3(1, 0.02, 0)];
+    const oz = [new THREE.Vector3(0, 0.02, -1), new THREE.Vector3(0, 0.02, 1)];
+    worldGroup.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints(ox), originMat));
+    worldGroup.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints(oz), originMat));
+
+    // Road lines (for 1D mode visual)
+    const roadGroup = new THREE.Group();
+    const roadMat = new THREE.MeshBasicMaterial({ color: 0x2a2a35 });
+    const roadGeo = new THREE.PlaneGeometry(200, 3);
+    const road = new THREE.Mesh(roadGeo, roadMat);
+    road.rotation.x = -Math.PI / 2;
+    road.position.y = 0.005;
+    roadGroup.add(road);
+    // Dashed center line
+    const dashMat = new THREE.MeshBasicMaterial({ color: 0x4a4a5a });
+    for (let x = -100; x < 100; x += 3) {
+        const dash = new THREE.Mesh(new THREE.PlaneGeometry(1.5, 0.1), dashMat);
+        dash.rotation.x = -Math.PI / 2;
+        dash.position.set(x, 0.008, 0);
+        roadGroup.add(dash);
+    }
+    worldGroup.add(roadGroup);
+
+    // ===== PERSON MODELS =====
+    function createPerson(color, labelText) {
+        const group = new THREE.Group();
+
+        // Body
+        const bodyGeo = new THREE.CylinderGeometry(0.25, 0.3, 0.9, 12);
+        const bodyMat = new THREE.MeshLambertMaterial({ color });
+        const body = new THREE.Mesh(bodyGeo, bodyMat);
+        body.position.y = 0.7;
+        group.add(body);
+
+        // Head
+        const headGeo = new THREE.SphereGeometry(0.22, 16, 16);
+        const headMat = new THREE.MeshLambertMaterial({ color: 0xf0d0b0 });
+        const head = new THREE.Mesh(headGeo, headMat);
+        head.position.y = 1.35;
+        group.add(head);
+
+        // Hat (color marker visible from above)
+        const hatGeo = new THREE.CylinderGeometry(0.28, 0.28, 0.08, 16);
+        const hatMat = new THREE.MeshLambertMaterial({ color });
+        const hat = new THREE.Mesh(hatGeo, hatMat);
+        hat.position.y = 1.52;
+        group.add(hat);
+
+        // Label sprite
+        const canvas = document.createElement('canvas');
+        canvas.width = 128; canvas.height = 64;
+        const ctx = canvas.getContext('2d');
+        ctx.fillStyle = '#' + color.toString(16).padStart(6, '0');
+        ctx.font = 'bold 40px sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillText(labelText, 64, 45);
+        const tex = new THREE.CanvasTexture(canvas);
+        const spriteMat = new THREE.SpriteMaterial({ map: tex, transparent: true });
+        const sprite = new THREE.Sprite(spriteMat);
+        sprite.position.y = 2.0;
+        sprite.scale.set(1.2, 0.6, 1);
+        group.add(sprite);
+
+        return group;
+    }
+
+    const personA = createPerson(0xff6b6b, 'A');
+    const personB = createPerson(0x6b9bff, 'B');
+    scene.add(personA);
+    scene.add(personB);
+
+    // ===== VELOCITY ARROWS =====
+    const arrowScale = 1.5;
+    let arrowA, arrowB, arrowRel;
+
+    function makeArrow(color) {
+        return new THREE.ArrowHelper(
+            new THREE.Vector3(1, 0, 0), new THREE.Vector3(), 1, color, 0.3, 0.15
+        );
+    }
+    arrowA = makeArrow(0xff6b6b);
+    arrowB = makeArrow(0x6b9bff);
+    arrowRel = makeArrow(0xffd866);
+    scene.add(arrowA);
+    scene.add(arrowB);
+    scene.add(arrowRel);
+
+    function updateArrow(arrow, pos, vx, vz) {
+        const len = Math.sqrt(vx * vx + vz * vz);
+        if (len < 0.01) { arrow.visible = false; return; }
+        arrow.visible = true;
+        arrow.position.set(pos.x, 1.8, pos.z);
+        arrow.setDirection(new THREE.Vector3(vx, 0, vz).normalize());
+        arrow.setLength(len * arrowScale, 0.3, 0.15);
+    }
+
+    // ===== CAMERA LOGIC =====
+    let camTarget = new THREE.Vector3();
+    let camPos = new THREE.Vector3(0, 25, 18);
+
+    function getDesiredCamera() {
+        if (viewMode === 'ground') {
+            return {
+                pos: new THREE.Vector3(0, 22, 16),
+                target: new THREE.Vector3(0, 0, 0)
+            };
+        } else if (viewMode === 'a') {
+            // Camera behind A, looking towards B's relative position
+            const relX = state.posB.x - state.posA.x;
+            const relZ = state.posB.z - state.posA.z;
+            const dist = Math.sqrt(relX * relX + relZ * relZ);
+            const dirX = dist > 0.01 ? relX / dist : 1;
+            const dirZ = dist > 0.01 ? relZ / dist : 0;
+            return {
+                pos: new THREE.Vector3(-dirX * 4, 2.5, -dirZ * 4),
+                target: new THREE.Vector3(relX, 0.8, relZ)
+            };
+        } else {
+            const relX = state.posA.x - state.posB.x;
+            const relZ = state.posA.z - state.posB.z;
+            const dist = Math.sqrt(relX * relX + relZ * relZ);
+            const dirX = dist > 0.01 ? relX / dist : 1;
+            const dirZ = dist > 0.01 ? relZ / dist : 0;
+            return {
+                pos: new THREE.Vector3(-dirX * 4, 2.5, -dirZ * 4),
+                target: new THREE.Vector3(relX, 0.8, relZ)
+            };
+        }
+    }
+
+    // ===== ANIMATION LOOP =====
+    function animate() {
+        requestAnimationFrame(animate);
+        const dt = Math.min(clock.getDelta(), 0.05);
+
+        if (!paused) {
+            state.posA.x += state.vA.x * dt;
+            state.posA.z += state.vA.y * dt;
+            state.posB.x += state.vB.x * dt;
+            state.posB.z += state.vB.y * dt;
+        }
+
+        // Relative velocity
+        const relVx = state.vA.x - state.vB.x;
+        const relVz = state.vA.y - state.vB.y;
+        const relSpeed = Math.sqrt(relVx * relVx + relVz * relVz);
+        const speedA = Math.sqrt(state.vA.x ** 2 + state.vA.y ** 2);
+        const speedB = Math.sqrt(state.vB.x ** 2 + state.vB.y ** 2);
+
+        // Update info panel
+        document.getElementById('info-va').textContent = speedA.toFixed(1) + ' m/s';
+        document.getElementById('info-vb').textContent = speedB.toFixed(1) + ' m/s';
+        document.getElementById('info-rel').textContent = relSpeed.toFixed(2) + ' m/s';
+
+        // Formula display
+        if (motionMode === '1d') {
+            const va = state.vA.x;
+            const vb = state.vB.x;
+            document.getElementById('rel-formula').textContent =
+                `v_AB = ${va.toFixed(1)} − (${vb.toFixed(1)}) = ${(va - vb).toFixed(1)} m/s`;
+        } else {
+            document.getElementById('rel-formula').textContent =
+                `|v_AB| = √(${relVx.toFixed(1)}² + ${relVz.toFixed(1)}²) = ${relSpeed.toFixed(1)}`;
+        }
+
+        // Position objects based on view
+        if (viewMode === 'ground') {
+            worldGroup.position.set(0, 0, 0);
+            personA.position.set(state.posA.x, 0, state.posA.z);
+            personB.position.set(state.posB.x, 0, state.posB.z);
+            personA.visible = true;
+            personB.visible = true;
+
+            updateArrow(arrowA, { x: state.posA.x, z: state.posA.z }, state.vA.x, state.vA.y);
+            updateArrow(arrowB, { x: state.posB.x, z: state.posB.z }, state.vB.x, state.vB.y);
+            arrowRel.visible = false;
+
+        } else if (viewMode === 'a') {
+            worldGroup.position.set(-state.posA.x, 0, -state.posA.z);
+            personA.position.set(0, 0, 0);
+            const rx = state.posB.x - state.posA.x;
+            const rz = state.posB.z - state.posA.z;
+            personB.position.set(rx, 0, rz);
+            personA.visible = false;
+            personB.visible = true;
+
+            arrowA.visible = false;
+            updateArrow(arrowB, { x: rx, z: rz }, relVx, relVz);
+            updateArrow(arrowRel, { x: rx, z: rz }, relVx, relVz);
+            arrowRel.visible = false; // avoid clutter, arrow on B shows relative
+
+        } else {
+            worldGroup.position.set(-state.posB.x, 0, -state.posB.z);
+            personB.position.set(0, 0, 0);
+            const rx = state.posA.x - state.posB.x;
+            const rz = state.posA.z - state.posB.z;
+            personA.position.set(rx, 0, rz);
+            personB.visible = false;
+            personA.visible = true;
+
+            arrowB.visible = false;
+            updateArrow(arrowA, { x: rx, z: rz }, -relVx, -relVz);
+            arrowRel.visible = false;
+        }
+
+        // Smooth camera
+        const desired = getDesiredCamera();
+        const lerpFactor = 1 - Math.pow(0.01, dt);
+        camPos.lerp(desired.pos, lerpFactor);
+        camTarget.lerp(desired.target, lerpFactor);
+        camera.position.copy(camPos);
+        camera.lookAt(camTarget);
+
+        renderer.render(scene, camera);
+    }
+
+    // ===== UI WIRING =====
+    // Mode tabs
+    document.querySelectorAll('.mode-tab').forEach(tab => {
+        tab.addEventListener('click', () => {
+            document.querySelectorAll('.mode-tab').forEach(t => t.classList.remove('active'));
+            tab.classList.add('active');
+            motionMode = tab.dataset.mode;
+
+            const yGroups = document.querySelectorAll('.y-controls');
+            if (motionMode === '1d') {
+                yGroups.forEach(g => g.classList.add('hidden'));
+                document.getElementById('vay').value = 0;
+                document.getElementById('vby').value = 0;
+                state.vA.y = 0; state.vB.y = 0;
+                document.getElementById('vay-val').textContent = '0.0 m/s';
+                document.getElementById('vby-val').textContent = '0.0 m/s';
+                document.getElementById('label-vax').innerHTML = '速度 v<sub>A</sub>';
+                document.getElementById('label-vbx').innerHTML = '速度 v<sub>B</sub>';
+                roadGroup.visible = true;
+            } else {
+                yGroups.forEach(g => g.classList.remove('hidden'));
+                document.getElementById('label-vax').innerHTML = '速度 X 成分';
+                document.getElementById('label-vbx').innerHTML = '速度 X 成分';
+                roadGroup.visible = false;
+            }
+            resetPositions();
+        });
+    });
+    // Init 1D
+    document.querySelectorAll('.y-controls').forEach(g => g.classList.add('hidden'));
+
+    // View buttons
+    document.querySelectorAll('.view-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+            document.querySelectorAll('.view-btn').forEach(b => b.classList.remove('active'));
+            btn.classList.add('active');
+            viewMode = btn.dataset.view;
+            updateHint();
+        });
+    });
+
+    // Sliders
+    function bindSlider(id, prop, sub, valEl, color) {
+        const slider = document.getElementById(id);
+        const display = document.getElementById(valEl);
+        slider.addEventListener('input', () => {
+            const v = parseFloat(slider.value);
+            state[prop][sub] = (sub === 'y') ? -v : v; // z-axis flip for Y
+            display.textContent = v.toFixed(1) + ' m/s';
+        });
+    }
+    bindSlider('vax', 'vA', 'x', 'vax-val');
+    bindSlider('vay', 'vA', 'y', 'vay-val');
+    bindSlider('vbx', 'vB', 'x', 'vbx-val');
+    bindSlider('vby', 'vB', 'y', 'vby-val');
+
+    // Presets
+    function setPreset(preset) {
+        let vax = 0, vay = 0, vbx = 0, vby = 0;
+        switch (preset) {
+            case 'same': vax = 3; vbx = 1; break;
+            case 'opposite': vax = 3; vbx = -2; break;
+            case 'chase': vax = 4; vbx = 2; break;
+            case 'cross':
+                switchTo2D();
+                vax = 3; vby = 3; break;
+            case 'angle':
+                switchTo2D();
+                vax = 3; vay = 1; vbx = 1; vby = 2; break;
+            case 'still': vax = 3; vbx = 0; break;
+        }
+        setSliders(vax, vay, vbx, vby);
+        resetPositions();
+    }
+
+    function switchTo2D() {
+        if (motionMode !== '2d') {
+            document.querySelector('.mode-tab[data-mode="2d"]').click();
+        }
+    }
+
+    function setSliders(vax, vay, vbx, vby) {
+        document.getElementById('vax').value = vax;
+        document.getElementById('vay').value = -vay;
+        document.getElementById('vbx').value = vbx;
+        document.getElementById('vby').value = -vby;
+        state.vA.x = vax; state.vA.y = vay;
+        state.vB.x = vbx; state.vB.y = vby;
+        document.getElementById('vax-val').textContent = vax.toFixed(1) + ' m/s';
+        document.getElementById('vay-val').textContent = (-vay).toFixed(1) + ' m/s';
+        document.getElementById('vbx-val').textContent = vbx.toFixed(1) + ' m/s';
+        document.getElementById('vby-val').textContent = (-vby).toFixed(1) + ' m/s';
+    }
+
+    document.querySelectorAll('.preset-btn').forEach(btn => {
+        btn.addEventListener('click', () => setPreset(btn.dataset.preset));
+    });
+
+    // Pause / Reset
+    document.getElementById('btn-pause').addEventListener('click', () => {
+        paused = !paused;
+        const btn = document.getElementById('btn-pause');
+        btn.textContent = paused ? '▶ 再開' : '⏸ 一時停止';
+        btn.classList.toggle('pause-active', paused);
+    });
+
+    function resetPositions() {
+        if (motionMode === '1d') {
+            state.posA.x = -6; state.posA.z = 0;
+            state.posB.x = 6; state.posB.z = 0;
+        } else {
+            state.posA.x = -4; state.posA.z = 3;
+            state.posB.x = 4; state.posB.z = -3;
+        }
+        worldGroup.position.set(0, 0, 0);
+    }
+
+    document.getElementById('btn-reset').addEventListener('click', resetPositions);
+
+    // Hints
+    function updateHint() {
+        const hint = document.getElementById('hint');
+        if (viewMode === 'ground') {
+            hint.innerHTML = '💡 <strong>視点を切り替えて</strong>みましょう。AさんやBさんの目線で世界はどう見える？';
+        } else if (viewMode === 'a') {
+            hint.innerHTML = '👀 Aさんの視点です。<strong>地面のドットが動いている</strong>ことに注目！ Bさんはどう動いて見える？';
+        } else {
+            hint.innerHTML = '👀 Bさんの視点です。<strong>地面のドットが動いている</strong>ことに注目！ Aさんはどう動いて見える？';
+        }
+    }
+
+    // Resize
+    window.addEventListener('resize', () => {
+        camera.aspect = window.innerWidth / window.innerHeight;
+        camera.updateProjectionMatrix();
+        renderer.setSize(window.innerWidth, window.innerHeight);
+    });
+
+    // Initial state
+    resetPositions();
+    roadGroup.visible = true;
+    animate();
+
+})();
+</script>
+</body>
+</html>
